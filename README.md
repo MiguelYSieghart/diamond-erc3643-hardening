@@ -1,4 +1,6 @@
-# Diamond ERC-3643
+# Diamond ERC-3643 Hardening
+
+**Security-hardened fork** of [diamond-erc3643-protocol](https://github.com/renancorreadev/diamond-erc3643-protocol) by [Renan Correa](https://github.com/renancorreadev).
 
 ERC-3643 security tokens for Real World Assets, built on the EIP-2535 Diamond Proxy with ERC-1155 multi-token support.
 
@@ -23,6 +25,18 @@ Global              ──  Diamond ownership, global pause, RBAC, identity regi
   └─ Per tokenId    ──  compliance module, identity profile, supply cap, allowed countries
        └─ Per holder ── balance partitions (free/locked/custody), freeze, lockup
 ```
+
+## Security Hardening
+
+This fork addresses the following vulnerabilities found in the original protocol:
+
+| # | Vulnerability | Fix |
+|---|--------------|-----|
+| **1.7** | No timelock on `diamondCut` — upgrades can be executed instantly | Added opt-in timelock with `proposeDiamondCut` / `executeDiamondCut` |
+| **1.9** | Reentrancy in `safeTransferFrom` / `safeBatchTransferFrom` | Added `ReentrancyGuard` (`nonReentrant`) |
+| **2.3** | Over-permissive global roles — issuer/transfer-agent had authority across **all** tokens | Token-scoped roles: `ISSUER_ROLE` and `TRANSFER_AGENT` are now checked per `tokenId` |
+
+See [packages/contracts/README.md](packages/contracts/README.md) for detailed analysis and proof-of-concept tests.
 
 ## Facets (21 total)
 

@@ -177,13 +177,18 @@ contract DiamondHelper is Test {
     }
 
     function _accessControlSelectors() internal pure returns (bytes4[] memory sels) {
-        sels = new bytes4[](6);
+        sels = new bytes4[](11);
         sels[0] = AccessControlFacet.grantRole.selector;
         sels[1] = AccessControlFacet.revokeRole.selector;
         sels[2] = AccessControlFacet.renounceRole.selector;
         sels[3] = AccessControlFacet.setRoleAdmin.selector;
         sels[4] = AccessControlFacet.hasRole.selector;
         sels[5] = AccessControlFacet.getRoleAdmin.selector;
+        sels[6] = AccessControlFacet.grantTokenRole.selector;
+        sels[7] = AccessControlFacet.revokeTokenRole.selector;
+        sels[8] = AccessControlFacet.renounceTokenRole.selector;
+        sels[9] = AccessControlFacet.hasTokenRole.selector;
+        sels[10] = AccessControlFacet.hasRoleWithToken.selector;
     }
 
     function _pauseSelectors() internal pure returns (bytes4[] memory sels) {

@@ -74,8 +74,10 @@ contract SupplyFacetTest is DiamondHelper {
                 allowedCountries: countries
             })
         );
-        ac.grantRole(ISSUER_ROLE, issuer);
-        ac.grantRole(TRANSFER_AGENT, agent);
+        ac.grantTokenRole(ISSUER_ROLE, TOKEN_1, issuer);
+        ac.grantTokenRole(ISSUER_ROLE, TOKEN_2, issuer);
+        ac.grantTokenRole(TRANSFER_AGENT, TOKEN_1, agent);
+        ac.grantTokenRole(TRANSFER_AGENT, TOKEN_2, agent);
         vm.stopPrank();
     }
 

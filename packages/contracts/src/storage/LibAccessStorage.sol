@@ -8,6 +8,8 @@ struct AccessStorage {
     mapping(bytes32 => mapping(address => bool)) roles;
     /// role → admin role (controls who can grant/revoke)
     mapping(bytes32 => bytes32) roleAdmin;
+    /// role → tokenId → account → has token-scoped role
+    mapping(bytes32 => mapping(uint256 => mapping(address => bool))) tokenRoles;
 }
 
 /// @title LibAccessStorage

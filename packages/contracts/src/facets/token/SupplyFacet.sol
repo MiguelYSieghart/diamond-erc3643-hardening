@@ -74,7 +74,7 @@ contract SupplyFacet {
     /// @param to Receiver address
     /// @param amount Amount to mint
     function mint(uint256 tokenId, address to, uint256 amount) external {
-        _enforceIssuerOrOwner();
+        _enforceIssuerOrOwner(tokenId);
         _validateMint(tokenId, to, amount);
         _executeMint(tokenId, to, amount);
     }
@@ -89,8 +89,8 @@ contract SupplyFacet {
         if (tokenIds.length != recipients.length || tokenIds.length != amounts.length) {
             revert SupplyFacet__ArrayLengthMismatch();
         }
-        _enforceIssuerOrOwner();
         for (uint256 i; i < tokenIds.length; ++i) {
+            _enforceIssuerOrOwner(tokenIds[i]);
             _validateMint(tokenIds[i], recipients[i], amounts[i]);
             _executeMint(tokenIds[i], recipients[i], amounts[i]);
         }
@@ -101,7 +101,7 @@ contract SupplyFacet {
     /// @param from Address to burn from
     /// @param amount Amount to burn
     function burn(uint256 tokenId, address from, uint256 amount) external {
-        _enforceIssuerOrOwner();
+        _enforceIssuerOrOwner(tokenId);
         _validateBurn(tokenId, from, amount);
         _executeBurn(tokenId, from, amount);
     }
@@ -114,7 +114,7 @@ contract SupplyFacet {
     /// @param amount Amount to transfer
     /// @param reasonCode Why this forced transfer is happening
     function forcedTransfer(uint256 tokenId, address from, address to, uint256 amount, bytes32 reasonCode) external {
-        _enforceTransferAgentOrOwner();
+        _enforceTransferAgentOrOwner(tokenId);
         if (to == address(0)) revert SupplyFacet__TransferToZeroAddress();
 
         AssetConfig storage config = _enforceAssetActive(tokenId);
@@ -303,15 +303,17 @@ contract SupplyFacet {
                     INTERNAL — ACCESS CONTROL
     //////////////////////////////////////////////////////////////*/
 
-    function _enforceIssuerOrOwner() internal view {
+    function _enforceIssuerOrOwner(uint256 tokenId) internal view {
         bool isOwner = msg.sender == LibDiamond.contractOwner();
-        bool isIssuer = LibAccessStorage.layout().roles[ISSUER_ROLE][msg.sender];
+        AccessStorage storage s = LibAccessStorage.layout();
+        bool isIssuer = s.tokenRoles[ISSUER_ROLE][tokenId][msg.sender];
         if (!isOwner && !isIssuer) revert SupplyFacet__Unauthorized();
     }
 
-    function _enforceTransferAgentOrOwner() internal view {
+    function _enforceTransferAgentOrOwner(uint256 tokenId) internal view {
         bool isOwner = msg.sender == LibDiamond.contractOwner();
-        bool isAgent = LibAccessStorage.layout().roles[TRANSFER_AGENT][msg.sender];
+        AccessStorage storage s = LibAccessStorage.layout();
+        bool isAgent = s.tokenRoles[TRANSFER_AGENT][tokenId][msg.sender];
         if (!isOwner && !isAgent) revert SupplyFacet__Unauthorized();
     }
 

@@ -9,6 +9,7 @@ import {LibSupplyStorage, SupplyStorage} from "../../storage/LibSupplyStorage.so
 import {IComplianceModule} from "../../interfaces/compliance/IComplianceModule.sol";
 import {IHookablePlugin} from "../../interfaces/plugins/IHookablePlugin.sol";
 import {IERC1155Receiver} from "@openzeppelin/contracts/token/ERC1155/IERC1155Receiver.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 /**
  * @title ERC1155Facet
@@ -20,7 +21,7 @@ import {IERC1155Receiver} from "@openzeppelin/contracts/token/ERC1155/IERC1155Re
  *      Frozen amounts, locked, custody, and pendingSettlement are excluded.
  * @custom:security-contact renan.correa@hubweb3.com
  */
-contract ERC1155Facet {
+contract ERC1155Facet is ReentrancyGuard {
     /*//////////////////////////////////////////////////////////////
                                 EVENTS
     //////////////////////////////////////////////////////////////*/
@@ -60,7 +61,7 @@ contract ERC1155Facet {
     //////////////////////////////////////////////////////////////*/
 
     /// @notice Transfers `amount` of `id` from `from` to `to`
-    function safeTransferFrom(address from, address to, uint256 id, uint256 amount, bytes calldata data) external {
+    function safeTransferFrom(address from, address to, uint256 id, uint256 amount, bytes calldata data) external nonReentrant {
         _validateAndTransferSingle(msg.sender, from, to, id, amount, data);
     }
 
@@ -71,7 +72,7 @@ contract ERC1155Facet {
         uint256[] calldata ids,
         uint256[] calldata amounts,
         bytes calldata data
-    ) external {
+    ) external nonReentrant {
         if (ids.length != amounts.length) revert ERC1155Facet__ArrayLengthMismatch();
         _validateAndTransferBatch(msg.sender, from, to, ids, amounts, data);
     }

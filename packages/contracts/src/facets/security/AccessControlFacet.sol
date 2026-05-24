@@ -10,6 +10,7 @@ import {LibAccessStorage, AccessStorage} from "../../storage/LibAccessStorage.so
 
 error AccessControlFacet__ZeroAddress();
 error AccessControlFacet__RoleAdminOnly(bytes32 role, address account);
+error AccessControlFacet__Unauthorized();
 
 /*//////////////////////////////////////////////////////////////
                             CONTRACT
@@ -20,6 +21,7 @@ error AccessControlFacet__RoleAdminOnly(bytes32 role, address account);
 /// @notice Role-based access control for the Diamond.
 ///         Roles defined here are reused by all other facets.
 ///         The Diamond owner is the implicit super-admin.
+///         Supports both global roles and token-scoped roles.
 /// @custom:security-contact renan.correa@hubweb3.com
 contract AccessControlFacet {
     /*//////////////////////////////////////////////////////////////
@@ -50,6 +52,8 @@ contract AccessControlFacet {
     event RoleGranted(bytes32 indexed role, address indexed account, address indexed sender);
     event RoleRevoked(bytes32 indexed role, address indexed account, address indexed sender);
     event RoleAdminChanged(bytes32 indexed role, bytes32 indexed previousAdmin, bytes32 indexed newAdmin);
+    event TokenRoleGranted(bytes32 indexed role, uint256 indexed tokenId, address indexed account, address sender);
+    event TokenRoleRevoked(bytes32 indexed role, uint256 indexed tokenId, address indexed account, address sender);
 
     /*//////////////////////////////////////////////////////////////
                         STATE-CHANGING FUNCTIONS
@@ -99,6 +103,51 @@ contract AccessControlFacet {
     }
 
     /*//////////////////////////////////////////////////////////////
+                    TOKEN-SCOPED ROLE FUNCTIONS
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Grants `role` scoped to `tokenId` for `account`. Only Diamond owner can call.
+    function grantTokenRole(bytes32 role, uint256 tokenId, address account) external {
+        _enforceTokenRoleAdmin();
+        if (account == address(0)) revert AccessControlFacet__ZeroAddress();
+        AccessStorage storage s = LibAccessStorage.layout();
+        if (!s.tokenRoles[role][tokenId][account]) {
+            s.tokenRoles[role][tokenId][account] = true;
+            emit TokenRoleGranted(role, tokenId, account, msg.sender);
+        }
+    }
+
+    /// @notice Revokes `role` scoped to `tokenId` from `account`. Only Diamond owner can call.
+    function revokeTokenRole(bytes32 role, uint256 tokenId, address account) external {
+        _enforceTokenRoleAdmin();
+        AccessStorage storage s = LibAccessStorage.layout();
+        if (s.tokenRoles[role][tokenId][account]) {
+            s.tokenRoles[role][tokenId][account] = false;
+            emit TokenRoleRevoked(role, tokenId, account, msg.sender);
+        }
+    }
+
+    /// @notice Renounces `role` scoped to `tokenId` from the caller.
+    function renounceTokenRole(bytes32 role, uint256 tokenId) external {
+        AccessStorage storage s = LibAccessStorage.layout();
+        if (s.tokenRoles[role][tokenId][msg.sender]) {
+            s.tokenRoles[role][tokenId][msg.sender] = false;
+            emit TokenRoleRevoked(role, tokenId, msg.sender, msg.sender);
+        }
+    }
+
+    /// @notice Returns true if `account` holds `role` scoped to `tokenId`.
+    function hasTokenRole(bytes32 role, uint256 tokenId, address account) external view returns (bool) {
+        return LibAccessStorage.layout().tokenRoles[role][tokenId][account];
+    }
+
+    /// @notice Returns true if `account` holds `role` globally OR scoped to `tokenId`.
+    function hasRoleWithToken(bytes32 role, uint256 tokenId, address account) external view returns (bool) {
+        AccessStorage storage s = LibAccessStorage.layout();
+        return s.roles[role][account] || s.tokenRoles[role][tokenId][account];
+    }
+
+    /*//////////////////////////////////////////////////////////////
                         INTERNAL FUNCTIONS
     //////////////////////////////////////////////////////////////*/
 
@@ -126,5 +175,9 @@ contract AccessControlFacet {
         if (!isOwner && !hasAdminRole) {
             revert AccessControlFacet__RoleAdminOnly(role, msg.sender);
         }
+    }
+
+    function _enforceTokenRoleAdmin() internal view {
+        if (msg.sender != LibDiamond.contractOwner()) revert AccessControlFacet__Unauthorized();
     }
 }
