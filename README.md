@@ -10,7 +10,7 @@
   <img alt="CI" src="https://github.com/vjr-joseroberto/diamond-erc3643-hardening/actions/workflows/ci.yml/badge.svg?branch=main">
   <img alt="Solidity 0.8.28" src="https://img.shields.io/badge/Solidity-0.8.28-363636">
   <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-20%2B-339933">
-  <img alt="Rede Polygon Amoy" src="https://img.shields.io/badge/network-Polygon%20Amoy-8247E5">
+  <img alt="Rede local Anvil" src="https://img.shields.io/badge/network-Local%20Anvil-363636">
 </p>
 
 ---
@@ -19,7 +19,7 @@
 
 **Artefato:** fork de _hardening_ do protocolo **Diamond ERC-3643 (T-REX)** — tokens de segurança para ativos do mundo real (_Real World Assets_, RWA), construídos sobre o proxy **EIP-2535 Diamond** com suporte a **ERC-1155** (fungíveis e não fungíveis).
 
-**Objetivo:** disponibilizar uma implementação corrigida do projeto original de Renan Corrêa, com três mitigações de segurança (reentrância, timelock e RBAC por token), prova de conceito dos ataques e testes de mitigação reproduzíveis via **Docker Compose**, **rede local Anvil** e **Polygon Amoy**.
+**Objetivo:** disponibilizar uma implementação corrigida do projeto original de Renan Corrêa, com três mitigações de segurança (reentrância, timelock e RBAC por token), prova de conceito dos ataques e testes de mitigação reproduzíveis via **Docker Compose** e **rede local Anvil**.
 
 **Artigo associado** (SBSeg 2026 — Call for Artifacts):
 
@@ -46,12 +46,12 @@
 
 ## 🏷️ Selos Considerados
 
-| Selo  | Nome                  | Reivindicado | Justificativa                                                                               |
-| ----- | --------------------- | :----------: | ------------------------------------------------------------------------------------------- |
-| **D** | Artefato Disponível   |      ✅      | Repositório público com código-fonte, testes, CI e documentação completos.                  |
-| **F** | Artefato Funcional    |      ✅      | Ambiente executável: Docker Compose (3 serviços), rede local Anvil e dashboard de testes.   |
-| **S** | Artefato Sustentável  |      ✅      | CI com lint, build, testes, fuzz, invariantes, Slither e cobertura; dependências pinadas.   |
-| **R** | Artefato Reproduzível |      ✅      | Deploy determinístico via Anvil, stack dockerizada e endereços verificados em Polygon Amoy. |
+| Selo  | Nome                  | Reivindicado | Justificativa                                                                                    |
+| ----- | --------------------- | :----------: | ------------------------------------------------------------------------------------------------ |
+| **D** | Artefato Disponível   |      ✅      | Repositório público com código-fonte, testes, CI e documentação completos.                       |
+| **F** | Artefato Funcional    |      ✅      | Ambiente executável: Docker Compose (3 serviços), rede local Anvil e dashboard de testes.        |
+| **S** | Artefato Sustentável  |      ✅      | CI com lint, build, testes, fuzz, invariantes, Slither e cobertura; dependências pinadas.        |
+| **R** | Artefato Reproduzível |      ✅      | Deploy determinístico via Anvil (`make deploy-local`), stack dockerizada e testes reproduzíveis. |
 
 ## 🏗️ Estrutura do Repositório
 
@@ -118,7 +118,7 @@ Requisitos mínimos para reprodução do artefato:
 | Go               | 1.24             | Apenas para o indexador (provido pelo Docker)       |
 | OS               | Linux/macOS/WSL2 | Desenvolvido e testado em Ubuntu 24.04              |
 
-**Redes:** testnet **Polygon Amoy** (`chainId 80002`, RPC público `https://rpc-amoy.polygon.technology` — sem chave de API para leitura) e rede local **Anvil** em `http://localhost:8545`.
+**Redes:** rede local **Anvil** em `http://localhost:8545` — ambiente de validação deste artefato. Scripts para a testnet **Polygon Amoy** (`chainId 80002`) existem no projeto base (`make deploy-amoy`), mas **não foram exercitados neste fork**.
 
 ## 🧰 Dependências
 
@@ -130,28 +130,27 @@ Requisitos mínimos para reprodução do artefato:
 | Monorepo        | pnpm 10.26.1 (workspaces) + Turborepo 2.5.4                                               |
 | Frontend        | React 19, Vite 6, wagmi 2.14, viem 2.22, RainbowKit 2.2, react-router-dom 7.1, Tailwind 4 |
 | Indexador       | Go 1.24.5, go-ethereum v1.17.1, graphql-go v0.8.1, RocksDB (grocksdb v1.8.11)             |
-| Infra           | Docker Compose (3 serviços), testnet Polygon Amoy (chainId 80002)                         |
+| Infra           | Docker Compose (3 serviços), rede local Anvil                                             |
 
-**Acesso a serviços de terceiros:** somente RPCs públicos da Polygon Amoy. O frontend dispensa credenciais; o deploy na testnet usa `AMOY_RPC_URL` e `POLYGONSCAN_API_KEY` (opcionais).
+**Acesso a serviços de terceiros:** nenhum serviço externo é obrigatório. O frontend dispensa credenciais; `AMOY_RPC_URL` e `POLYGONSCAN_API_KEY` só seriam necessárias para um deploy opcional em testnet.
 
 ## 🔐 Preocupações com Segurança
 
 **Riscos para o avaliador ao executar o artefato:**
 
-| Risco                                         | Nível | Mitigação oferecida                                                                              |
-| --------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------ |
-| Exposição de chave privada no deploy          | Alto  | A chave não fica em texto puro: use `cast wallet import` ou variável de ambiente (`PRIVATE_KEY`) |
-| Fundos reais em jogo                          | Nulo  | O artefato roda apenas em rede local (Anvil) e na testnet Amoy                                   |
-| Interação com contratos maliciosos na testnet | Baixo | Todos os endereços usados são públicos e verificados no Polygonscan Amoy                         |
-| Execução de dependências de terceiros         | Baixo | Versões pinadas (`pnpm-lock.yaml`, `foundry.toml`, imagens Docker)                               |
-| Vulnerabilidade residual nos contratos        | Médio | Correções descritas em [Security Hardening](#security-hardening) com testes de mitigação         |
+| Risco                                  | Nível | Mitigação oferecida                                                                              |
+| -------------------------------------- | ----- | ------------------------------------------------------------------------------------------------ |
+| Exposição de chave privada no deploy   | Alto  | A chave não fica em texto puro: use `cast wallet import` ou variável de ambiente (`PRIVATE_KEY`) |
+| Fundos reais em jogo                   | Nulo  | O artefato roda apenas em rede local (Anvil) e no Docker Compose                                 |
+| Execução de dependências de terceiros  | Baixo | Versões pinadas (`pnpm-lock.yaml`, `foundry.toml`, imagens Docker)                               |
+| Vulnerabilidade residual nos contratos | Médio | Correções descritas em [Security Hardening](#security-hardening) com testes de mitigação         |
 
 **Processo seguro recomendado:**
 
 1. Prefira a **rede local (Anvil)** para inspecionar e testar — não exige fundos nem chaves.
 2. Use o **Docker Compose** para o ambiente completo, sem instalar dependências no host.
-3. Crie uma carteira **descartável** (nunca a principal) caso use a testnet Amoy.
-4. Confira os endereços publicados na seção [Deployments](#deployments) antes de interagir.
+3. Se for fazer um deploy opcional em testnet, use uma carteira **descartável** (nunca a principal).
+4. Na rede local, confira os endereços do deploy (`make deploy-local`) antes de interagir.
 
 ## 🚀 Instalação
 
@@ -196,7 +195,7 @@ O `make deploy-local` publica os contratos em `http://localhost:8545` usando o s
 
 ### Opção 3 — Testnet Polygon Amoy (opcional)
 
-Os contratos já estão publicados em Amoy (ver [Deployments](#deployments)). Para um redeploy de avaliação, siga a seção original [Deploy (Testnet)](#deploy-testnet) — requer `PRIVATE_KEY` de uma carteira descartável e, opcionalmente, `POLYGONSCAN_API_KEY` para verificação.
+A validação deste artefato foi feita na **rede local Anvil** — nenhum contrato foi publicado em testnet por este fork. Scripts prontos para testnet existem no projeto base: para um redeploy de avaliação, siga a seção original [Deploy (Testnet)](#deploy-testnet), que requer `PRIVATE_KEY` de uma carteira descartável e, opcionalmente, `POLYGONSCAN_API_KEY` para verificação.
 
 ## ✅ Teste Mínimo
 
@@ -934,13 +933,13 @@ Para aplicar correções de segurança (hardening) sobre o protocolo original de
 Três correções: proteção contra reentrância (`ReentrancyGuard`), timelock no `diamondCut` e RBAC com escopo por token. Veja a [Matriz de Comparação](#matriz-de-comparação-original-vs-hardening).
 
 **Preciso de fundos ou chave privada para testar?**
-Não. Use a rede local (Anvil) ou o Docker Compose; na testnet Amoy não é preciso carteira real.
+Não. Use a rede local (Anvil) ou o Docker Compose — nenhuma das opções exige carteira nem fundos.
 
 **Como executo um único teste de segurança?**
 `cd packages/contracts && make test-contract CONTRACT=<NomeDoContrato>`, por exemplo `CONTRACT=ReentrancyAttackProof`.
 
-**Em qual rede os contratos estão publicados?**
-Na testnet **Polygon Amoy** (chainId 80002). Endereços em [Deployments](#deployments).
+**Em qual rede o artefato foi testado?**
+Na **rede local Anvil** (`make deploy-local`), além do ambiente Docker Compose. Os endereços da seção [Deployments](#deployments) pertencem ao projeto base original — este fork não publicou contratos em testnet.
 
 **Encontrei uma vulnerabilidade. Como reportar?**
 Em privado, via [SECURITY.md](SECURITY.md).
