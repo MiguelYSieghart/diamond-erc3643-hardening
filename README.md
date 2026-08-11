@@ -5,7 +5,66 @@
 >
 > **Objetivo desta versão:** Aplicar correções de segurança identificadas por análise sistemática de vulnerabilidades na implementação T-REX + ERC-1155 sobre o padrão Diamond EIP-2535. As alterações são limitadas às mitigações descritas na seção [Security Hardening](#security-hardening) abaixo; todo o restante do código permanece idêntico ao original.
 
+<p align="center">
+  <img alt="Licença MIT" src="https://img.shields.io/badge/license-MIT-blue.svg">
+  <img alt="CI" src="https://github.com/vjr-joseroberto/diamond-erc3643-hardening/actions/workflows/ci.yml/badge.svg?branch=main">
+  <img alt="Solidity 0.8.28" src="https://img.shields.io/badge/Solidity-0.8.28-363636">
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-20%2B-339933">
+  <img alt="Rede Polygon Amoy" src="https://img.shields.io/badge/network-Polygon%20Amoy-8247E5">
+</p>
+
 ---
+
+## 📄 Resumo
+
+**Artefato:** fork de _hardening_ do protocolo **Diamond ERC-3643 (T-REX)** — tokens de segurança para ativos do mundo real (_Real World Assets_, RWA), construídos sobre o proxy **EIP-2535 Diamond** com suporte a **ERC-1155** (fungíveis e não fungíveis).
+
+**Objetivo:** disponibilizar uma implementação corrigida do projeto original de Renan Corrêa, com três mitigações de segurança (reentrância, timelock e RBAC por token), prova de conceito dos ataques e testes de mitigação reproduzíveis via **Docker Compose**, **rede local Anvil** e **Polygon Amoy**.
+
+**Artigo associado** (SBSeg 2026 — Call for Artifacts):
+
+- **Título:** _Análise e melhoria da segurança de aplicação do padrão T-REX na emissão de tokens fungíveis e não fungíveis para certificados de energia renovável_
+- **Resumo:** _A crescente demanda por energia renovável criou o mercado de Certificados Internacionais de Energia Renovável (I-REC), cuja comercialização tem baixa transparência e risco de fraudes. O comércio de I-RECs pode ser melhor controlado com emissão de tokens fungíveis e não fungíveis (ERC-1155). Mas, para serem considerados ativos do mundo real, precisam seguir leis financeiras e a combinação com o protocolo ERC-3643, Token for Regulated EXchanges (T-REX), permite tal regulação on-chain. Este trabalho em andamento avalia a segurança de uma implementação T-REX com ERC-1155 e descreve vulnerabilidades, que podem ser corrigidas com custo de gas inferior a 25.000 nas operações recorrentes e a 655.000 na instalação inicial._
+
+## 📋 Índice
+
+- [Resumo](#resumo)
+- [Selos Considerados](#selos-considerados)
+- [Estrutura do Repositório](#estrutura-do-repositório)
+- [Matriz de Comparação: Original vs. Hardening](#matriz-de-comparação-original-vs-hardening)
+- [Security Hardening](#security-hardening)
+- [Informações Básicas](#informações-básicas)
+- [Dependências](#dependências)
+- [Preocupações com Segurança](#preocupações-com-segurança)
+- [Instalação](#instalação)
+- [Teste Mínimo](#teste-mínimo)
+- [Experimentos](#experimentos)
+- [Licença](#licença)
+- [Documentação Original do Projeto Base](#documentação-original-do-projeto-base)
+- [FAQ](#faq)
+- [Créditos](#créditos)
+
+## 🏷️ Selos Considerados
+
+| Selo  | Nome                  | Reivindicado | Justificativa                                                                               |
+| ----- | --------------------- | :----------: | ------------------------------------------------------------------------------------------- |
+| **D** | Artefato Disponível   |      ✅      | Repositório público com código-fonte, testes, CI e documentação completos.                  |
+| **F** | Artefato Funcional    |      ✅      | Ambiente executável: Docker Compose (3 serviços), rede local Anvil e dashboard de testes.   |
+| **S** | Artefato Sustentável  |      ✅      | CI com lint, build, testes, fuzz, invariantes, Slither e cobertura; dependências pinadas.   |
+| **R** | Artefato Reproduzível |      ✅      | Deploy determinístico via Anvil, stack dockerizada e endereços verificados em Polygon Amoy. |
+
+## 🏗️ Estrutura do Repositório
+
+```
+packages/contracts/   # Contratos Solidity (Diamond, facets, compliance) + testes Foundry
+packages/indexer/     # Indexador de eventos em Go (GraphQL + RocksDB)
+packages/app/         # Frontend React 19 (Wagmi + RainbowKit)
+packages/tools/       # Utilitários (forge-visual, dashboard de testes)
+.github/workflows/    # CI (7 jobs)
+docker-compose.yml    # Stack completa: indexer + app + forge-visual
+```
+
+**Estrutura deste README:** as seções **acima** da nota de atribuição descrevem as **alterações de hardening** deste fork; as seções **abaixo** reproduzem, sem alterações, a **documentação original** do projeto base.
 
 ## 📊 Matriz de Comparação: Original vs. Hardening
 
@@ -43,6 +102,149 @@ O padrão Diamond (EIP-2535) delega a proteção de `diamondCut` ao desenvolvedo
 #### 3. RBAC Token-Scoped
 
 O `SupplyFacet` original verificava `ISSUER_ROLE` globalmente, sem restrição ao `tokenId` operado. Em um protocolo multi-ativo, um emissor do ativo A poderia emitir o ativo B. A mitigação estende o armazenamento com mapeamento de regras por token e substitui o `SupplyFacet` pela versão com verificação de escopo.
+
+---
+
+## ℹ️ Informações Básicas
+
+Requisitos mínimos para reprodução do artefato:
+
+| Requisito        | Versão mínima    | Observação                                          |
+| ---------------- | ---------------- | --------------------------------------------------- |
+| Node.js          | ≥ 20             | Frontend e ferramentas de build                     |
+| pnpm             | ≥ 10             | Gerenciador de pacotes do monorepo (`pnpm@10.26.1`) |
+| Foundry          | versão recente   | `forge`, `cast` e `anvil`                           |
+| Docker + Compose | versão recente   | Alternativa recomendada (`docker compose up`)       |
+| Go               | 1.24             | Apenas para o indexador (provido pelo Docker)       |
+| OS               | Linux/macOS/WSL2 | Desenvolvido e testado em Ubuntu 24.04              |
+
+**Redes:** testnet **Polygon Amoy** (`chainId 80002`, RPC público `https://rpc-amoy.polygon.technology` — sem chave de API para leitura) e rede local **Anvil** em `http://localhost:8545`.
+
+## 🧰 Dependências
+
+| Componente      | Tecnologia / versão                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| Smart Contracts | Solidity 0.8.28 (`via_ir`), OpenZeppelin v5.x, Foundry                                    |
+| Proxy           | EIP-2535 Diamond                                                                          |
+| Token           | ERC-1155 + ERC-3643 (T-REX)                                                               |
+| Monorepo        | pnpm 10.26.1 (workspaces) + Turborepo 2.5.4                                               |
+| Frontend        | React 19, Vite 6, wagmi 2.14, viem 2.22, RainbowKit 2.2, react-router-dom 7.1, Tailwind 4 |
+| Indexador       | Go 1.24.5, go-ethereum v1.17.1, graphql-go v0.8.1, RocksDB (grocksdb v1.8.11)             |
+| Infra           | Docker Compose (3 serviços), testnet Polygon Amoy (chainId 80002)                         |
+
+**Acesso a serviços de terceiros:** somente RPCs públicos da Polygon Amoy. O frontend dispensa credenciais; o deploy na testnet usa `AMOY_RPC_URL` e `POLYGONSCAN_API_KEY` (opcionais).
+
+## 🔐 Preocupações com Segurança
+
+**Riscos para o avaliador ao executar o artefato:**
+
+| Risco                                         | Nível | Mitigação oferecida                                                                              |
+| --------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------ |
+| Exposição de chave privada no deploy          | Alto  | A chave não fica em texto puro: use `cast wallet import` ou variável de ambiente (`PRIVATE_KEY`) |
+| Fundos reais em jogo                          | Nulo  | O artefato roda apenas em rede local (Anvil) e na testnet Amoy                                   |
+| Interação com contratos maliciosos na testnet | Baixo | Todos os endereços usados são públicos e verificados no Polygonscan Amoy                         |
+| Execução de dependências de terceiros         | Baixo | Versões pinadas (`pnpm-lock.yaml`, `foundry.toml`, imagens Docker)                               |
+| Vulnerabilidade residual nos contratos        | Médio | Correções descritas em [Security Hardening](#security-hardening) com testes de mitigação         |
+
+**Processo seguro recomendado:**
+
+1. Prefira a **rede local (Anvil)** para inspecionar e testar — não exige fundos nem chaves.
+2. Use o **Docker Compose** para o ambiente completo, sem instalar dependências no host.
+3. Crie uma carteira **descartável** (nunca a principal) caso use a testnet Amoy.
+4. Confira os endereços publicados na seção [Deployments](#deployments) antes de interagir.
+
+## 🚀 Instalação
+
+Nenhuma das opções abaixo exige chave privada.
+
+### Opção 1 — Docker Compose (recomendada)
+
+```bash
+git clone git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
+cd diamond-erc3643-hardening
+cp .env.example .env     # opcional
+docker compose up --build
+```
+
+| Serviço      | URL                   |
+| ------------ | --------------------- |
+| Frontend     | http://localhost:3000 |
+| Indexador    | http://localhost:8080 |
+| Forge Visual | http://localhost:3999 |
+
+### Opção 2 — Rede local (Anvil) + Foundry
+
+```bash
+git clone git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
+cd diamond-erc3643-hardening
+pnpm install
+cd packages/contracts
+forge install
+```
+
+Em dois terminais:
+
+```bash
+# Terminal 1 — rede determinística local
+anvil
+
+# Terminal 2 — deploy local na Anvil
+make deploy-local
+```
+
+O `make deploy-local` publica os contratos em `http://localhost:8545` usando o sender padrão `0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266` (desbloqueado via `--unlocked`).
+
+### Opção 3 — Testnet Polygon Amoy (opcional)
+
+Os contratos já estão publicados em Amoy (ver [Deployments](#deployments)). Para um redeploy de avaliação, siga a seção original [Deploy (Testnet)](#deploy-testnet) — requer `PRIVATE_KEY` de uma carteira descartável e, opcionalmente, `POLYGONSCAN_API_KEY` para verificação.
+
+## ✅ Teste Mínimo
+
+Um _smoke test_ para reproduzir rapidamente as três correções de segurança:
+
+```bash
+cd packages/contracts
+make test-contract CONTRACT=ReentrancyAttackProof     # reentrância bloqueada pelo ReentrancyGuard
+make test-contract CONTRACT=TimelockVulnerabilityTest # timelock no diamondCut (3 testes)
+make test-contract CONTRACT=RBAC_TokenScopedTest      # RBAC com escopo por token
+```
+
+Saída esperada: `[PASS]` em todos os casos. A suíte completa (`make test`) executa **476 testes**.
+
+## 🧪 Experimentos
+
+Reivindicações do artigo, com comandos de reprodução e resultados.
+
+### Reivindicação #1 — Proteção contra Reentrância
+
+| Campo         | Valor                                                                             |
+| ------------- | --------------------------------------------------------------------------------- |
+| **Correção**  | `ReentrancyGuard` (`nonReentrant`) nos `safeTransferFrom`/`safeBatchTransferFrom` |
+| **Comando**   | `make test-contract CONTRACT=ReentrancyAttackProof`                               |
+| **Custo**     | +23.872 gas por transação (recorrente, < 25.000)                                  |
+| **Resultado** | Ataque de reentrância bloqueado — `[PASS]`                                        |
+
+### Reivindicação #2 — Timelock no diamondCut
+
+| Campo         | Valor                                                                 |
+| ------------- | --------------------------------------------------------------------- |
+| **Correção**  | `proposeDiamondCut` + período de espera + `executeDiamondCut`         |
+| **Comando**   | `make test-contract CONTRACT=TimelockVulnerabilityTest` (3 testes)    |
+| **Custo**     | +654.942 gas no deploy (instalação, < 655.000)                        |
+| **Resultado** | Execução direta do `diamondCut` bloqueada antes do período — `[PASS]` |
+
+### Reivindicação #3 — RBAC com escopo por token
+
+| Campo         | Valor                                              |
+| ------------- | -------------------------------------------------- |
+| **Correção**  | Papéis `token-scoped` no `SupplyFacet`             |
+| **Comando**   | `make test-contract CONTRACT=RBAC_TokenScopedTest` |
+| **Custo**     | +173 gas por transação                             |
+| **Resultado** | Emissor do ativo A não emite o ativo B — `[PASS]`  |
+
+## 📜 Licença
+
+Distribuído sob a **licença MIT** — veja o arquivo [LICENSE](LICENSE). A atribuição ao projeto original de Renan Corrêa é mantida (ver [Créditos](#créditos)).
 
 ---
 
@@ -596,8 +798,8 @@ diamond-erc3643/
 ### Install
 
 ```bash
-git clone git@github.com:renancorreadev/diamond-erc3643.git
-cd diamond-erc3643
+git clone git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
+cd diamond-erc3643-hardening
 pnpm install
 cd packages/contracts
 forge install
@@ -720,6 +922,31 @@ The CI pipeline runs 7 parallel jobs on every PR:
 - [Nick Mudge Diamond Reference](https://github.com/mudgen/diamond-3-hardhat)
 - [Trail of Bits: Building Secure Contracts](https://github.com/crytic/building-secure-contracts)
 - [ONCHAINID](https://github.com/onchain-id/solidity) — On-Chain Identity
+
+---
+
+## 🙋 FAQ
+
+**Este é um fork. Por quê?**
+Para aplicar correções de segurança (hardening) sobre o protocolo original de Renan Corrêa, mantendo o restante do código idêntico. As alterações estão resumidas em [Security Hardening](#security-hardening).
+
+**O que muda em relação ao repositório original?**
+Três correções: proteção contra reentrância (`ReentrancyGuard`), timelock no `diamondCut` e RBAC com escopo por token. Veja a [Matriz de Comparação](#matriz-de-comparação-original-vs-hardening).
+
+**Preciso de fundos ou chave privada para testar?**
+Não. Use a rede local (Anvil) ou o Docker Compose; na testnet Amoy não é preciso carteira real.
+
+**Como executo um único teste de segurança?**
+`cd packages/contracts && make test-contract CONTRACT=<NomeDoContrato>`, por exemplo `CONTRACT=ReentrancyAttackProof`.
+
+**Em qual rede os contratos estão publicados?**
+Na testnet **Polygon Amoy** (chainId 80002). Endereços em [Deployments](#deployments).
+
+**Encontrei uma vulnerabilidade. Como reportar?**
+Em privado, via [SECURITY.md](SECURITY.md).
+
+**Posso usar em produção?**
+Não é recomendado: é um artefato acadêmico de avaliação (SBSeg 2026 — Call for Artifacts).
 
 ---
 
