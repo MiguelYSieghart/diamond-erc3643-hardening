@@ -109,14 +109,15 @@ O `SupplyFacet` original verificava `ISSUER_ROLE` globalmente, sem restrição a
 
 Requisitos mínimos para reprodução do artefato:
 
-| Requisito        | Versão mínima    | Observação                                          |
-| ---------------- | ---------------- | --------------------------------------------------- |
-| Node.js          | ≥ 20             | Frontend e ferramentas de build                     |
-| pnpm             | ≥ 10             | Gerenciador de pacotes do monorepo (`pnpm@10.26.1`) |
-| Foundry          | versão recente   | `forge`, `cast` e `anvil`                           |
-| Docker + Compose | versão recente   | Alternativa recomendada (`docker compose up`)       |
-| Go               | 1.24             | Apenas para o indexador (provido pelo Docker)       |
-| OS               | Linux/macOS/WSL2 | Desenvolvido e testado em Ubuntu 24.04              |
+| Requisito        | Versão mínima    | Observação                                                                                 |
+| ---------------- | ---------------- | ------------------------------------------------------------------------------------------ |
+| Node.js          | ≥ 20             | Frontend e ferramentas de build                                                            |
+| pnpm             | ≥ 10             | Gerenciador de pacotes do monorepo (`pnpm@10.26.1`)                                        |
+| Foundry          | versão recente   | `forge`, `cast` e `anvil`                                                                  |
+| make             | versão recente   | `make test`, `make test-contract`, `make deploy-local` (Makefile em `packages/contracts/`) |
+| Docker + Compose | versão recente   | Alternativa recomendada (`docker compose up`)                                              |
+| Go               | 1.24             | Apenas para o indexador (provido pelo Docker)                                              |
+| OS               | Linux/macOS/WSL2 | Desenvolvido e testado em Ubuntu 24.04                                                     |
 
 **Redes:** rede local **Anvil** em `http://localhost:8545` — ambiente de validação deste artefato. Scripts para a testnet **Polygon Amoy** (`chainId 80002`) existem no projeto base (`make deploy-amoy`), mas **não foram exercitados neste fork**.
 
@@ -159,7 +160,7 @@ Nenhuma das opções abaixo exige chave privada.
 ### Opção 1 — Docker Compose (recomendada)
 
 ```bash
-git clone git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
+git clone --recurse-submodules git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
 cd diamond-erc3643-hardening
 cp .env.example .env     # opcional
 docker compose up --build
@@ -174,7 +175,7 @@ docker compose up --build
 ### Opção 2 — Rede local (Anvil) + Foundry
 
 ```bash
-git clone git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
+git clone --recurse-submodules git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
 cd diamond-erc3643-hardening
 pnpm install
 cd packages/contracts
@@ -199,7 +200,7 @@ A validação deste artefato foi feita na **rede local Anvil** — nenhum contra
 
 ## ✅ Teste Mínimo
 
-Um _smoke test_ para reproduzir rapidamente as três correções de segurança:
+Um _smoke test_ para reproduzir rapidamente as três correções de segurança. Os comandos abaixo rodam **no host**, dentro de `packages/contracts/` (instalação pela **Opção 2** — Anvil + Foundry):
 
 ```bash
 cd packages/contracts
@@ -208,7 +209,12 @@ make test-contract CONTRACT=TimelockVulnerabilityTest # timelock no diamondCut (
 make test-contract CONTRACT=RBAC_TokenScopedTest      # RBAC com escopo por token
 ```
 
-Saída esperada: `[PASS]` em todos os casos. A suíte completa (`make test`) executa **476 testes**.
+Saída esperada: `[PASS]` em todos os casos. A suíte completa (`make test`) executa **495 testes**.
+
+> **Subiu com Docker (Opção 1)?** Os testes **não** rodam no host — rodam **dentro do container `forge-visual`**, que já traz o Foundry e o projeto de contratos em `/project`. Duas formas de executá-los:
+>
+> - **Pela GUI:** abra **Forge Visual** em `http://localhost:3999` e clique em **"Run All"** — a página executa `forge test` no projeto e mostra os resultados.
+> - **Pela linha de comando:** `docker compose exec forge-visual sh -c "cd /project && forge test --match-contract ReentrancyAttackProof"`. O container **não tem `make`**, então usa-se `forge test` diretamente (os `make test-contract` acima valem para o host).
 
 ## 🧪 Experimentos
 
@@ -797,7 +803,7 @@ diamond-erc3643/
 ### Install
 
 ```bash
-git clone git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
+git clone --recurse-submodules git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
 cd diamond-erc3643-hardening
 pnpm install
 cd packages/contracts
