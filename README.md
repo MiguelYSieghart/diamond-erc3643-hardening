@@ -25,6 +25,13 @@
 
 - **Título:** _Análise e melhoria da segurança de aplicação do padrão T-REX na emissão de tokens fungíveis e não fungíveis para certificados de energia renovável_
 - **Resumo:** _A crescente demanda por energia renovável criou o mercado de Certificados Internacionais de Energia Renovável (I-REC), cuja comercialização tem baixa transparência e risco de fraudes. O comércio de I-RECs pode ser melhor controlado com emissão de tokens fungíveis e não fungíveis (ERC-1155). Mas, para serem considerados ativos do mundo real, precisam seguir leis financeiras e a combinação com o protocolo ERC-3643, Token for Regulated EXchanges (T-REX), permite tal regulação on-chain. Este trabalho em andamento avalia a segurança de uma implementação T-REX com ERC-1155 e descreve vulnerabilidades, que podem ser corrigidas com custo de gas inferior a 25.000 nas operações recorrentes e a 655.000 na instalação inicial._
+- **Publicação (SBSeg 2026):** [sol.sbc.org.br/index.php/sbseg/article/view/44364](https://sol.sbc.org.br/index.php/sbseg/article/view/44364)
+- **Slides da apresentação:** [docs/slides_sbseg2026.pdf](docs/slides_sbseg2026.pdf)
+- **Resultado oficial — 4 selos obtidos (Disponível, Funcional, Sustentável, Reproduzível):** [doc-artefatos.github.io/sbseg2026/results.html](https://doc-artefatos.github.io/sbseg2026/results.html)
+
+<p align="center">
+  <img src="docs/apresentacao-sbseg2026.jpeg" alt="Apresentação do artigo no SBSeg 2026" width="70%">
+</p>
 
 ## 📋 Índice
 
