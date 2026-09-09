@@ -102,7 +102,7 @@ contract Deploy is Script {
 
         // ── 3. Build facet cuts ─────────────────────────────────────
 
-        IDiamond.FacetCut[] memory cuts = new IDiamond.FacetCut[](20);
+        IDiamond.FacetCut[] memory cuts = new IDiamond.FacetCut[](21);
 
         cuts[0] = _cut(address(loupeFacet), _loupeSelectors());
         cuts[1] = _cut(address(ownershipFacet), _ownershipSelectors());
@@ -124,6 +124,10 @@ contract Deploy is Script {
         cuts[17] = _cut(address(assetGroupFacet), _assetGroupSelectors());
         cuts[18] = _cut(address(pluginRouterFacet), _pluginRouterSelectors());
         cuts[19] = _cut(address(globalPluginFacet), _globalPluginSelectors());
+        // Mesmo address(cutFacet) já registrado pelo construtor do Diamond com diamondCut:
+        // este segundo cut apenas acrescenta os selectors de timelock àquele facet já existente,
+        // portanto facetAddresses() continua 21 (invariante verificada em _verify).
+        cuts[20] = _cut(address(cutFacet), _diamondCutTimelockSelectors());
 
         // ── 4. Execute diamond cut + init ───────────────────────────
 
@@ -236,13 +240,36 @@ contract Deploy is Script {
     }
 
     function _accessControlSelectors() internal pure returns (bytes4[] memory sels) {
-        sels = new bytes4[](6);
+        // 6 globais + 5 token-scoped (hardening). Os token-scoped existem na fonte
+        // (AccessControlFacet) mas, sem este registro, ficam inalcançáveis num deploy
+        // real: só o owner conseguiria mintar (SupplyFacet exige papel token-scoped).
+        sels = new bytes4[](11);
         sels[0] = AccessControlFacet.grantRole.selector;
         sels[1] = AccessControlFacet.revokeRole.selector;
         sels[2] = AccessControlFacet.renounceRole.selector;
         sels[3] = AccessControlFacet.setRoleAdmin.selector;
         sels[4] = AccessControlFacet.hasRole.selector;
         sels[5] = AccessControlFacet.getRoleAdmin.selector;
+        sels[6] = AccessControlFacet.grantTokenRole.selector;
+        sels[7] = AccessControlFacet.revokeTokenRole.selector;
+        sels[8] = AccessControlFacet.renounceTokenRole.selector;
+        sels[9] = AccessControlFacet.hasTokenRole.selector;
+        sels[10] = AccessControlFacet.hasRoleWithToken.selector;
+    }
+
+    function _diamondCutTimelockSelectors() internal pure returns (bytes4[] memory sels) {
+        // Selectors de timelock do cutFacet (mesma address já registrada no construtor com
+        // diamondCut). Sem este registro o timelock fica morto: setTimelockDuration() e o fluxo
+        // propose/execute nunca seriam chamáveis num deploy real. NOTA: diamondCut.selector NÃO
+        // entra aqui — ele já foi registrado pelo construtor do Diamond.
+        sels = new bytes4[](5);
+        sels[0] = DiamondCutFacet.setTimelockDuration.selector;
+        sels[1] = DiamondCutFacet.getProposalCount.selector;
+        sels[2] = DiamondCutFacet.proposeDiamondCut.selector;
+        sels[3] = DiamondCutFacet.executeDiamondCut.selector;
+        // Getter auto-gerado de state var public nao expoe `.selector` via tipo do contrato:
+        // usar o literal bytes4(keccak256("timelockDuration()")) == 0x2bbca157.
+        sels[4] = bytes4(keccak256("timelockDuration()"));
     }
 
     function _pauseSelectors() internal pure returns (bytes4[] memory sels) {
