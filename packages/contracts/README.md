@@ -56,7 +56,7 @@ All four tests **PASS** (expected).
 > **Timelock is opt-in.** `timelockDuration` starts at `0` (direct `diamondCut` allowed).
 > Enable it at deploy time with `TIMELOCK_DURATION=604800 make deploy-local` (7 days) or later
 > with `setTimelockDuration()`. Known limitation: `setTimelockDuration()` itself is not subject
-> to the delay, so a compromised owner key can set it back to 0; this is discussed as future work.
+> to the delay, so a compromised owner key can set it back to 0; this is documented here as a known limitation (making the duration change itself go through the timelock is left as future work).
 
 | Test | What it does | Expected | Why |
 |------|-------------|----------|-----|
@@ -281,5 +281,5 @@ make slither                  # static analysis
 make coverage                 # forge coverage
 make deploy-local             # deploy to local Anvil
 make deploy-amoy              # deploy to Polygon Amoy
-bash attack-demo.sh           # run the vulnerable reentrancy demo
+bash attack-demo.sh           # reentrancy demo on Anvil (VULNERABLE=true to run the original facet)
 ```

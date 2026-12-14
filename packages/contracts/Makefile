@@ -196,6 +196,7 @@ deploy-local:
 		--tc Deploy \
 		--rpc-url $(RPC_LOCAL) \
 		--broadcast \
+		--slow \
 		--sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 \
 		--unlocked \
 		-vvvv

@@ -326,7 +326,7 @@ Da versão `v1.0-leas2027` (commit `e03be34`) para a `v1.1-leas2027`, em respost
 | Pedido | O que mudou |
 | ------ | ----------- |
 | Comando para reproduzir os custos de gas | `make gas-claims` (`gas/gas-claims.sh` + `gas/DeployCostProbe.t.sol`) compara com o commit original e imprime os três custos; nova Reivindicação #4 |
-| `make deploy-local` falha no forge 1.5.1 | `--tc Deploy` em `deploy-local`, `deploy-dry` e no `attack-demo.sh` |
+| `make deploy-local` falha no forge 1.5.1 | `--tc Deploy` em `deploy-local`, `deploy-dry` e no `attack-demo.sh`; `--slow` no envio para a Anvil (sem ele, cerca de 1 em 3 deploys travava com "nonce too low") |
 | Clone por SSH | Clone por HTTPS do fork, com `git checkout` da tag avaliada |
 | Versão do Foundry | Fixada em v1.5.1 no README, no CI (`foundry-toolchain` com `version`) e no Dockerfile do `forge-visual` |
 | Reproduzir o estado vulnerável | Testes de controle com o código original (`test/helpers/vulnerable/`) para reentrância e RBAC; `VULNERABLE=true` no `attack-demo.sh`; o script de ataque agora imprime o resultado real (bloqueado ou não) |
