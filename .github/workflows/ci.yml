@@ -2,9 +2,11 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, feature/security-hardening]
   push:
-    branches: [develop]
+    branches: [develop, feature/security-hardening]
+    tags: ["v*"]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -44,6 +46,8 @@ jobs:
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
 
       - run: forge build --sizes
         working-directory: packages/contracts
@@ -59,8 +63,31 @@ jobs:
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
 
       - run: forge test -vvv
+        working-directory: packages/contracts
+
+  contracts-claims:
+    name: Contracts / Paper claims (PoCs + gas)
+    runs-on: ubuntu-latest
+    needs: contracts-build
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0 # gas-claims compara com o commit original 46438ae
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+
+      - run: make claims
+        working-directory: packages/contracts
+
+      - run: make gas-claims
         working-directory: packages/contracts
 
   contracts-fuzz:
@@ -74,6 +101,8 @@ jobs:
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
 
       - run: forge test --match-path "test/fuzz/**" --fuzz-runs 10000
         working-directory: packages/contracts
@@ -89,6 +118,8 @@ jobs:
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
 
       - run: forge test --match-path "test/invariant/**" --fuzz-runs 10000
         working-directory: packages/contracts
@@ -104,6 +135,8 @@ jobs:
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
 
       - uses: actions/setup-python@v5
         with:
@@ -124,6 +157,8 @@ jobs:
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
 
       - run: forge coverage --report lcov
         working-directory: packages/contracts

@@ -26,12 +26,15 @@ FROM node:20-slim
 # Install Foundry
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    make \
     git \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# Versao fixada: o gas medido depende do forge (mesma versao do CI e do README)
+ARG FOUNDRY_VERSION=v1.5.1
 RUN curl -L https://foundry.paradigm.xyz | bash \
-    && /root/.foundry/bin/foundryup
+    && /root/.foundry/bin/foundryup --install ${FOUNDRY_VERSION}
 
 ENV PATH="/root/.foundry/bin:${PATH}"
 

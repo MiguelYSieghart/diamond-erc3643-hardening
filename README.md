@@ -7,7 +7,7 @@
 
 <p align="center">
   <img alt="Licença MIT" src="https://img.shields.io/badge/license-MIT-blue.svg">
-  <img alt="CI" src="https://github.com/vjr-joseroberto/diamond-erc3643-hardening/actions/workflows/ci.yml/badge.svg?branch=main">
+  <img alt="CI" src="https://github.com/MiguelYSieghart/diamond-erc3643-hardening/actions/workflows/ci.yml/badge.svg?branch=feature/security-hardening">
   <img alt="Solidity 0.8.28" src="https://img.shields.io/badge/Solidity-0.8.28-363636">
   <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-20%2B-339933">
   <img alt="Rede local Anvil" src="https://img.shields.io/badge/network-Local%20Anvil-363636">
@@ -28,6 +28,7 @@
 - **Publicação (SBSeg 2026):** [sol.sbc.org.br/index.php/sbseg/article/view/44364](https://sol.sbc.org.br/index.php/sbseg/article/view/44364)
 - **Slides da apresentação:** [docs/slides_sbseg2026.pdf](docs/slides_sbseg2026.pdf)
 - **Resultado oficial — 4 selos obtidos (Disponível, Funcional, Sustentável, Reproduzível):** [doc-artefatos.github.io/sbseg2026/results.html](https://doc-artefatos.github.io/sbseg2026/results.html)
+- **Versão avaliada (CTA / SBSeg 2027 LEAS):** tag [`v1.1-leas2027`](https://github.com/MiguelYSieghart/diamond-erc3643-hardening/tree/v1.1-leas2027) no ramo `feature/security-hardening`. A versão da rodada 1 (commit `e03be34`) está na tag `v1.0-leas2027`; o que mudou entre as duas está em [Mudanças após a rodada 1](#-mudanças-após-a-rodada-1).
 
 <p align="center">
   <img src="docs/apresentacao-sbseg2026.jpeg" alt="Apresentação do artigo no SBSeg 2026" width="70%">
@@ -46,6 +47,8 @@
 - [Instalação](#instalação)
 - [Teste Mínimo](#teste-mínimo)
 - [Experimentos](#experimentos)
+- [Limitações conhecidas](#️-limitações-conhecidas)
+- [Mudanças após a rodada 1](#-mudanças-após-a-rodada-1)
 - [Licença](#licença)
 - [Documentação Original do Projeto Base](#documentação-original-do-projeto-base)
 - [FAQ](#faq)
@@ -58,7 +61,7 @@
 | **D** | Artefato Disponível   |      ✅      | Repositório público com código-fonte, testes, CI e documentação completos.                       |
 | **F** | Artefato Funcional    |      ✅      | Ambiente executável: Docker Compose (3 serviços), rede local Anvil e dashboard de testes.        |
 | **S** | Artefato Sustentável  |      ✅      | CI com lint, build, testes, fuzz, invariantes, Slither e cobertura; dependências pinadas.        |
-| **R** | Artefato Reproduzível |      ✅      | Deploy determinístico via Anvil (`make deploy-local`), stack dockerizada e testes reproduzíveis. |
+| **R** | Artefato Reproduzível |      ✅      | PoCs das três vulnerabilidades (antes e depois da correção) e medição de gas contra o projeto original (`make claims`, `make gas-claims`). |
 
 ## 🏗️ Estrutura do Repositório
 
@@ -79,7 +82,7 @@ docker-compose.yml    # Stack completa: indexer + app + forge-visual
 | :------------------------- | :------------------------------------------------------------------ | :------------------------------------------------------------------------------ |
 | **Proposta**               | Prova de Conceito (PoC) da integração ERC-3643 + Diamond + ERC-1155 | Correção de vulnerabilidades de segurança (_hardening_) na mesma base           |
 | **Reentrância**            | Sem proteção (`safeTransferFrom` sem `ReentrancyGuard`)             | `ReentrancyGuard` adicionado (+23.872 gas/transação)                            |
-| **Timelock**               | `diamondCut` executado instantaneamente                             | `proposeDiamondCut` + `executeDiamondCut` com timelock (+654.942 gas no deploy) |
+| **Timelock**               | `diamondCut` executado instantaneamente                             | `proposeDiamondCut` + `executeDiamondCut` com timelock (+654.942 gas no deploy no artigo; ver Reivindicação #4) |
 | **Controle de Acesso**     | Papéis globais (`ISSUER_ROLE` sem escopo de `tokenId`)              | Papéis com escopo por token (+173 gas/transação)                                |
 | **Testes de Segurança**    | Testes unitários padrão                                             | Testes de prova de conceito dos ataques + testes de mitigação                   |
 | **Demais funcionalidades** | Indexador Go, app React, deploy scripts, documentação               | **Inalterado** — mantido do original                                            |
@@ -93,7 +96,7 @@ Este fork aplica três correções de segurança na implementação original, co
 | #     | Vulnerabilidade                                                                                | Correção                                                        | Custo de Gas                |
 | ----- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------- |
 | **1** | Reentrância no `safeTransferFrom` / `safeBatchTransferFrom` (callback obrigatório do ERC-1155) | `ReentrancyGuard` (`nonReentrant`) da OpenZeppelin              | +23.872 por transação       |
-| **2** | Ausência de timelock no `diamondCut` — upgrades executados instantaneamente                    | `proposeDiamondCut` com período de espera + `executeDiamondCut` | +654.942 (único, no deploy) |
+| **2** | Ausência de timelock no `diamondCut` — upgrades executados instantaneamente                    | `proposeDiamondCut` com período de espera + `executeDiamondCut` | +654.942 no artigo (único, no deploy); +652.188 reproduzido |
 | **3** | RBAC global excessivamente permissivo — `ISSUER_ROLE` sem restrição de `tokenId`               | Papéis com escopo por token (`token-scoped roles`)              | +173 por transação          |
 
 ### Detalhamento das Correções
@@ -105,6 +108,8 @@ O padrão ERC-1155 exige o callback `onERC1155Received` no contrato de destino a
 #### 2. Timelock no diamondCut
 
 O padrão Diamond (EIP-2535) delega a proteção de `diamondCut` ao desenvolvedor. Sem timelock, se a chave do `owner` for comprometida, todas as facets podem ser substituídas em uma única transação. A mitigação introduz um fluxo de `propose` + `wait` + `execute`, impedindo alterações instantâneas. Classificado como OWASP SC10:2026.
+
+> O timelock é **opcional e nasce desligado** (`timelockDuration = 0`). Para ativá-lo no deploy: `TIMELOCK_DURATION=604800 make deploy-local` (7 dias, em segundos), ou depois com `setTimelockDuration()`. Ver [Limitações conhecidas](#️-limitações-conhecidas).
 
 #### 3. RBAC Token-Scoped
 
@@ -120,13 +125,26 @@ Requisitos mínimos para reprodução do artefato:
 | ---------------- | ---------------- | ------------------------------------------------------------------------------------------ |
 | Node.js          | ≥ 20             | Frontend e ferramentas de build                                                            |
 | pnpm             | ≥ 10             | Gerenciador de pacotes do monorepo (`pnpm@10.26.1`)                                        |
-| Foundry          | versão recente   | `forge`, `cast` e `anvil`                                                                  |
-| make             | versão recente   | `make test`, `make test-contract`, `make deploy-local` (Makefile em `packages/contracts/`) |
+| Foundry          | **v1.5.1**       | `forge`, `cast` e `anvil`; instale com `foundryup --install v1.5.1` (mesma versão do CI e do Docker). O gas medido depende da versão |
+| solc             | 0.8.28           | Fixado em `foundry.toml` (`via_ir`, optimizer 200); baixado automaticamente pelo `forge`   |
+| make, git, bash  | versão recente   | `make test`, `make claims`, `make gas-claims` (Makefile em `packages/contracts/`)           |
 | Docker + Compose | versão recente   | Alternativa recomendada (`docker compose up`)                                              |
 | Go               | 1.24             | Apenas para o indexador (provido pelo Docker)                                              |
-| OS               | Linux/macOS/WSL2 | Desenvolvido e testado em Ubuntu 24.04                                                     |
+| OS               | Linux/macOS/WSL2 | Desenvolvido e testado em Ubuntu 24.04 (x86_64)                                            |
 
-**Redes:** rede local **Anvil** em `http://localhost:8545` — ambiente de validação deste artefato. Scripts para a testnet **Polygon Amoy** (`chainId 80002`) existem no projeto base (`make deploy-amoy`), mas **não foram exercitados neste fork**.
+**Hardware e tempo (Opção 2, só contratos):**
+
+| Recurso | Valor medido / recomendado |
+| ------- | -------------------------- |
+| CPU / arquitetura | x86_64; testado em VM com 2 vCPU e em máquina com 16 threads |
+| RAM | pico de ~1,8 GB na compilação `via_ir`; recomendado ≥ 4 GB |
+| Disco | ~200 MB (repositório + submódulos + `out/`); a Opção 1 (Docker) precisa de ~4 GB para as imagens |
+| Compilação (`forge build`) | ~2 min (16 threads) a ~2,5 min (2 vCPU) |
+| Teste mínimo (3 PoCs, já compilado) | < 30 s |
+| Suíte completa (`forge test`, 499 testes) | ~1 min (16 threads) a ~3 min (2 vCPU) |
+| `make gas-claims` | 1 a 10 min (compila a versão original e a corrigida) |
+
+**Redes:** rede local **Anvil** em `http://localhost:8545` — ambiente de validação deste artefato. Scripts para a testnet **Polygon Amoy** (`chainId 80002`) existem no projeto base (`make deploy-amoy`), mas **não foram exercitados neste fork**. Atenção: no `docker-compose.yml` herdado do projeto base, o **indexador** e o **frontend** apontam para o RPC público da Polygon Amoy e para o Diamond já publicado pelo projeto base; só o `forge-visual` (testes) roda sem rede externa. Para as reivindicações, use a Opção 2 ou apenas o `forge-visual`.
 
 ## 🧰 Dependências
 
@@ -167,10 +185,12 @@ Nenhuma das opções abaixo exige chave privada.
 ### Opção 1 — Docker Compose (recomendada)
 
 ```bash
-git clone --recurse-submodules git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
+git clone --recurse-submodules https://github.com/MiguelYSieghart/diamond-erc3643-hardening.git
 cd diamond-erc3643-hardening
+git checkout v1.1-leas2027   # versão avaliada
 cp .env.example .env     # opcional
-docker compose up --build
+docker compose up --build forge-visual   # só o ambiente de testes (sem rede externa)
+# docker compose up --build              # stack completa: indexador e app usam a Polygon Amoy (ver acima)
 ```
 
 | Serviço      | URL                   |
@@ -182,12 +202,15 @@ docker compose up --build
 ### Opção 2 — Rede local (Anvil) + Foundry
 
 ```bash
-git clone --recurse-submodules git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
+git clone --recurse-submodules https://github.com/MiguelYSieghart/diamond-erc3643-hardening.git
 cd diamond-erc3643-hardening
-pnpm install
+git checkout v1.1-leas2027   # versão avaliada
+foundryup --install v1.5.1   # versão fixada do Foundry
 cd packages/contracts
-forge install
+forge build                  # ~2 min (via_ir); os submódulos já vieram com --recurse-submodules
 ```
+
+`pnpm install` (na raiz) só é necessário para o lint (`solhint`), o indexador e o frontend; os contratos e as reivindicações usam apenas o Foundry.
 
 Em dois terminais:
 
@@ -199,7 +222,7 @@ anvil
 make deploy-local
 ```
 
-O `make deploy-local` publica os contratos em `http://localhost:8545` usando o sender padrão `0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266` (desbloqueado via `--unlocked`).
+O `make deploy-local` publica os contratos em `http://localhost:8545` usando o sender padrão `0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266` (desbloqueado via `--unlocked`). Para já sair com o timelock ligado: `TIMELOCK_DURATION=604800 make deploy-local`.
 
 ### Opção 3 — Testnet Polygon Amoy (opcional)
 
@@ -211,21 +234,24 @@ Um _smoke test_ para reproduzir rapidamente as três correções de segurança. 
 
 ```bash
 cd packages/contracts
-make test-contract CONTRACT=ReentrancyAttackProof     # reentrância bloqueada pelo ReentrancyGuard
-make test-contract CONTRACT=TimelockVulnerabilityTest # timelock no diamondCut (3 testes)
-make test-contract CONTRACT=RBAC_TokenScopedTest      # RBAC com escopo por token
+make test-contract CONTRACT=ReentrancyAttackProof     # reentrância (3 testes)
+make test-contract CONTRACT=TimelockVulnerabilityTest # timelock no diamondCut (4 testes)
+make test-contract CONTRACT=RBAC_TokenScopedTest      # RBAC com escopo por token (4 testes)
+# ou, de uma vez: make claims
 ```
 
-Saída esperada: `[PASS]` em todos os casos. A suíte completa (`make test`) executa **495 testes**.
+Saída esperada: `[PASS]` em todos os casos (3 + 4 + 4 testes). A suíte completa (`make test`) executa **499 testes** (495 da rodada 1 + 4 testes de controle e de `src/` acrescentados depois dela).
 
 > **Subiu com Docker (Opção 1)?** Os testes **não** rodam no host — rodam **dentro do container `forge-visual`**, que já traz o Foundry e o projeto de contratos em `/project`. Duas formas de executá-los:
 >
 > - **Pela GUI:** abra **Forge Visual** em `http://localhost:3999` e clique em **"Run All"** — a página executa `forge test` no projeto e mostra os resultados.
-> - **Pela linha de comando:** `docker compose exec forge-visual sh -c "cd /project && forge test --match-contract ReentrancyAttackProof"`. O container **não tem `make`**, então usa-se `forge test` diretamente (os `make test-contract` acima valem para o host).
+> - **Pela linha de comando:** `docker compose exec forge-visual sh -c "cd /project && forge test --match-contract ReentrancyAttackProof"`. A partir da `v1.1-leas2027` o container também tem `make` (`docker compose exec forge-visual sh -c "cd /project && make claims"`). O `make gas-claims` precisa do histórico git (commit original), que o container não tem: rode-o no host (Opção 2).
 
 ## 🧪 Experimentos
 
-Reivindicações do artigo, com comandos de reprodução e resultados.
+Reivindicações do artigo, com comandos de reprodução e resultados. As três primeiras são as provas de conceito de segurança: cada uma tem um **teste de controle** que roda o código **original** (commit `46438ae`, copiado em `test/helpers/vulnerable/`) e mostra o ataque funcionando, e testes que mostram o mesmo ataque bloqueado no código corrigido. A quarta mede os custos de gas citados no resumo e na Tabela 2 do artigo.
+
+Todas rodam em `packages/contracts/`. As quatro de uma vez: `make claims && make gas-claims`.
 
 ### Reivindicação #1 — Proteção contra Reentrância
 
@@ -233,17 +259,19 @@ Reivindicações do artigo, com comandos de reprodução e resultados.
 | ------------- | --------------------------------------------------------------------------------- |
 | **Correção**  | `ReentrancyGuard` (`nonReentrant`) nos `safeTransferFrom`/`safeBatchTransferFrom` |
 | **Comando**   | `make test-contract CONTRACT=ReentrancyAttackProof`                               |
-| **Custo**     | +23.872 gas por transação (recorrente, < 25.000)                                  |
-| **Resultado** | Ataque de reentrância bloqueado — `[PASS]`                                        |
+| **Resultado** | 3 testes `[PASS]`: `test_Control_WithoutGuard_AttackDrainsVictim` (código original: Alice manda 200 e fica com 0; o atacante leva 800), `test_Prove_ReentrancyGuard_BlocksAttack` (código corrigido: reverte com `ERC1155Facet__InvalidReceiver` e Alice mantém 1000) e `test_Prove_ReentrantCall_RevertsWithReentrancyGuardError` (a chamada reentrante falha com `ReentrancyGuardReentrantCall()`) |
+| **Custo**     | +23.872 gas por transação (< 25.000), medido na Reivindicação #4                  |
+
+Demonstração na Anvil: `bash attack-demo.sh` (ataque bloqueado) e `VULNERABLE=true bash attack-demo.sh` (código original, ataque funciona).
 
 ### Reivindicação #2 — Timelock no diamondCut
 
 | Campo         | Valor                                                                 |
 | ------------- | --------------------------------------------------------------------- |
 | **Correção**  | `proposeDiamondCut` + período de espera + `executeDiamondCut`         |
-| **Comando**   | `make test-contract CONTRACT=TimelockVulnerabilityTest` (3 testes)    |
-| **Custo**     | +654.942 gas no deploy (instalação, < 655.000)                        |
-| **Resultado** | Execução direta do `diamondCut` bloqueada antes do período — `[PASS]` |
+| **Comando**   | `make test-contract CONTRACT=TimelockVulnerabilityTest`               |
+| **Resultado** | 4 testes `[PASS]`. Sem timelock, o owner troca o `ERC1155Facet` por um malicioso em 1 transação (controle). Com timelock, o `diamondCut` direto reverte com `DirectCutBlockedByTimelock`, e o fluxo propor → esperar 7 dias → executar funciona. `test_SrcDiamondCutFacet_TimelockEnforced` repete o fluxo com o `DiamondCutFacet` real de `src/` dentro do Diamond de produção (os outros três usam `TimelockDiamondCutFacet`, cópia da mesma lógica no arquivo de teste) |
+| **Custo**     | +654.942 gas no deploy no artigo (< 655.000); +652.188 reproduzido, ver Reivindicação #4 |
 
 ### Reivindicação #3 — RBAC com escopo por token
 
@@ -251,8 +279,66 @@ Reivindicações do artigo, com comandos de reprodução e resultados.
 | ------------- | -------------------------------------------------- |
 | **Correção**  | Papéis `token-scoped` no `SupplyFacet`             |
 | **Comando**   | `make test-contract CONTRACT=RBAC_TokenScopedTest` |
-| **Custo**     | +173 gas por transação                             |
-| **Resultado** | Emissor do ativo A não emite o ativo B — `[PASS]`  |
+| **Resultado** | 4 testes `[PASS]`: `test_Control_GlobalRole_MintsAnyToken_WithoutFix` (código original: o emissor de A emite B), `test_GlobalRole_NoLongerSufficient_AfterFix` (código corrigido: papel global não basta), `test_TokenScopedRoles_BlocksCrossToken` (emissor de A não emite B) e `test_TokenScopedRoles_GlobalAndScopedCoexist`. Os dois últimos usam `SupplyFacetMigrated`, cópia no arquivo de teste; o `SupplyFacet` de `src/` é testado em `VulnerabilityFixedTest` e `SupplyFacetTest` |
+| **Custo**     | +173 gas por transação, medido na Reivindicação #4 |
+
+### Reivindicação #4 — Custos de gas das correções
+
+| Campo          | Valor |
+| -------------- | ----- |
+| **Comando**    | `make gas-claims` (o mesmo que `bash gas/gas-claims.sh`) |
+| **O que faz**  | Extrai do git o projeto **original** (commit `46438ae`, antes do hardening) e roda nele e na versão corrigida, com o mesmo forge, solc e `foundry.toml`: `forge test --gas-report` nas suítes `ERC1155FacetTest` e `SupplyFacetTest`, e a sonda `gas/DeployCostProbe.t.sol`, que mede com `gasleft()` o gas de execução do `new DiamondCutFacet()`. Imprime a tabela abaixo e termina em `GAS CLAIMS REPRODUCED`; o log completo fica em `gas-claims-report.txt*` |
+| **Requisitos** | Clone com histórico (sem `--depth 1`), para ter o commit `46438ae`; Foundry v1.5.1 |
+| **Tempo**      | 1 a 10 min (duas compilações `via_ir`) |
+
+Saída esperada (forge 1.5.1, solc 0.8.28):
+
+```
+medida                                 original    corrigido  diferenca     artigo
+1 safeTransferFrom (mediana)             113247       137119     +23872     +23872
+2 deploy DiamondCutFacet (exec.)         955889      1608077    +652188    +654942
+  deploy DiamondCutFacet (tx)           1048816      1751628    +702812          -
+3 mint (mediana)                         120948       121121       +173       +173
+
+  [PASS] Reivindicacao 1: ReentrancyGuard custa +23872 gas por transferencia (< 25000)
+  [PASS] Reivindicacao 2: timelock custa < 655000 gas no deploy (medido: +652188)
+  [PASS] Reivindicacao 3: RBAC por token custa +173 gas por mint
+GAS CLAIMS REPRODUCED
+```
+
+**Como ler os números:**
+
+- **+23.872** é a diferença da **mediana** de gas do `safeTransferFrom` no `--gas-report` (274 chamadas da suíte `ERC1155FacetTest`); o máximo também sobe exatamente 23.872.
+- **+173** é a diferença da mediana (e também do mínimo, da média e do máximo) do `mint` na suíte `SupplyFacetTest`. O mesmo valor aparece no `.gas-snapshot` versionado quando comparado com o `.gas-snapshot-original` (por exemplo, `test_Mint_ByIssuerRole`).
+- **Timelock (deploy):** o artigo reporta **+654.942**, medido com uma versão do Foundry que não foi registrada na época. Com a versão fixada aqui, o gas de **execução** do deploy do `DiamondCutFacet` (sem o custo intrínseco da transação) sobe **+652.188**, 2.754 gas (0,42%) abaixo do artigo; a conclusão do artigo (menos de 655.000 na instalação) se mantém. Contando a **transação inteira** (21.000 + calldata do initcode, o "Deployment Cost" do `--gas-report`), o acréscimo é **+702.812**, acima de 655.000. A diferença entre as duas métricas vem sobretudo do calldata dos 3.253 bytes de bytecode a mais. Não conseguimos reproduzir exatamente o valor do artigo; por isso o script mostra as duas métricas.
+- Os números são determinísticos para a mesma versão do forge e do solc. Outra versão do Foundry pode mudar os valores absolutos, por isso a versão está fixada no README, no CI e no Dockerfile.
+
+## ⚠️ Limitações conhecidas
+
+- **Timelock opcional:** `timelockDuration` começa em 0, e `setTimelockDuration()` não passa pelo próprio timelock. Um owner (ou uma chave comprometida) pode zerar o atraso e logo depois fazer um `diamondCut` direto. A proteção vale contra trocas instantâneas enquanto o atraso estiver ativo; submeter a própria mudança de duração ao timelock fica como trabalho futuro.
+- **Cópias nos testes:** parte dos testes de timelock e de RBAC usa cópias da lógica (`TimelockDiamondCutFacet`, `SupplyFacetMigrated`) para comparar o antes e o depois lado a lado. O código de `src/` é exercitado por `test_SrcDiamondCutFacet_TimelockEnforced`, `VulnerabilityFixedTest` e `SupplyFacetTest`.
+- **Valor de gas do timelock:** ver a nota da Reivindicação #4.
+
+## 🔁 Mudanças após a rodada 1
+
+Da versão `v1.0-leas2027` (commit `e03be34`) para a `v1.1-leas2027`, em resposta à leitura prévia da IA e aos pareceres da rodada 1:
+
+| Pedido | O que mudou |
+| ------ | ----------- |
+| Comando para reproduzir os custos de gas | `make gas-claims` (`gas/gas-claims.sh` + `gas/DeployCostProbe.t.sol`) compara com o commit original e imprime os três custos; nova Reivindicação #4 |
+| `make deploy-local` falha no forge 1.5.1 | `--tc Deploy` em `deploy-local`, `deploy-dry` e no `attack-demo.sh` |
+| Clone por SSH | Clone por HTTPS do fork, com `git checkout` da tag avaliada |
+| Versão do Foundry | Fixada em v1.5.1 no README, no CI (`foundry-toolchain` com `version`) e no Dockerfile do `forge-visual` |
+| Reproduzir o estado vulnerável | Testes de controle com o código original (`test/helpers/vulnerable/`) para reentrância e RBAC; `VULNERABLE=true` no `attack-demo.sh`; o script de ataque agora imprime o resultado real (bloqueado ou não) |
+| `expectRevert` genérico na reentrância | Erro específico (`ERC1155Facet__InvalidReceiver`) e um teste que confere `ReentrancyGuardReentrantCall()` |
+| Testes usando cópias | `test_SrcDiamondCutFacet_TimelockEnforced` usa o `DiamondCutFacet` de `src/`; limitação documentada |
+| Nome enganoso `test_GlobalRoles_OverPermissive` | Renomeado para `test_GlobalRole_NoLongerSufficient_AfterFix` |
+| Timelock desligado por padrão | Documentado; `TIMELOCK_DURATION` no `Deploy.s.sol` para ativá-lo no deploy |
+| Docker Compose usa a Amoy | Documentado; `docker compose up --build forge-visual` sobe só o ambiente de testes; `make` incluído no container |
+| RAM, disco e tempo | Tabela em Informações Básicas |
+| Contagem de testes | 499 testes (495 + 4 novos) |
+| CI não rodava neste ramo | O CI dispara em `feature/security-hardening` e em tags, com o job `Paper claims` (`make claims` + `make gas-claims`) |
+| Tag/release | Tags `v1.0-leas2027` (rodada 1) e `v1.1-leas2027` (esta versão) |
 
 ## 📜 Licença
 
@@ -810,7 +896,7 @@ diamond-erc3643/
 ### Install
 
 ```bash
-git clone --recurse-submodules git@github.com:vjr-joseroberto/diamond-erc3643-hardening.git
+git clone --recurse-submodules https://github.com/MiguelYSieghart/diamond-erc3643-hardening.git
 cd diamond-erc3643-hardening
 pnpm install
 cd packages/contracts

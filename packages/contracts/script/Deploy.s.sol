@@ -147,6 +147,16 @@ contract Deploy is Script {
             abi.encodeCall(EIP1967Init.init, (address(loupeFacet)))
         );
 
+        // ── 5b. Timelock (opt-in) ───────────────────────────────────
+        // O timelock nasce desligado (timelockDuration = 0). Para ativá-lo já no deploy:
+        //   TIMELOCK_DURATION=604800 make deploy-local   (7 dias, em segundos)
+        // A partir daí diamondCut direto reverte com DirectCutBlockedByTimelock() e
+        // mudanças passam por proposeDiamondCut + espera + executeDiamondCut.
+        uint256 timelockDuration = vm.envOr("TIMELOCK_DURATION", uint256(0));
+        if (timelockDuration > 0) {
+            DiamondCutFacet(address(diamond)).setTimelockDuration(timelockDuration);
+        }
+
         vm.stopBroadcast();
 
         // ── 6. Log addresses ────────────────────────────────────────
@@ -156,6 +166,7 @@ contract Deploy is Script {
         console2.log("");
         console2.log("Diamond              :", address(diamond));
         console2.log("Owner                :", owner);
+        console2.log("Timelock (s)         :", timelockDuration);
         console2.log("");
         console2.log("--- Core ---");
         console2.log("DiamondCutFacet      :", address(cutFacet));

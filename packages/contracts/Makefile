@@ -8,7 +8,7 @@
         test-unit test-unit-v test-unit-vv test-unit-vvv \
         test-fuzz test-invariant test-fork \
         test-contract \
-        coverage slither \
+        coverage slither gas-claims claims \
         deploy-local deploy-dry deploy-amoy deploy-compliance \
         set-implementation verify-all configure-owner snapshot
 
@@ -59,6 +59,10 @@ help:
 	@echo "  TEST — by contract"
 	@echo "    make test-contract CONTRACT=OwnershipFacet"
 	@echo "    make test-contract CONTRACT=Diamond"
+	@echo ""
+	@echo "  ARTIGO (SBSeg 2026) — reivindicações"
+	@echo "    make claims            3 PoCs de segurança (reivindicações 1-3)"
+	@echo "    make gas-claims        custos de gas vs. projeto original (reivindicação 4)"
 	@echo ""
 	@echo "  COVERAGE / ANALYSIS"
 	@echo "    make coverage          forge coverage --report lcov"
@@ -163,6 +167,16 @@ endif
 	forge test --match-contract $(CONTRACT) -vvv
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Artigo — reivindicações (ver README, seção Experimentos)
+# ─────────────────────────────────────────────────────────────────────────────
+
+claims:
+	forge test --match-contract 'ReentrancyAttackProof|TimelockVulnerabilityTest|RBAC_TokenScopedTest' -vv
+
+gas-claims:
+	bash gas/gas-claims.sh
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Coverage / Analysis
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -179,6 +193,7 @@ slither:
 deploy-local:
 	ETHERSCAN_API_KEY=dummy \
 	forge script script/Deploy.s.sol \
+		--tc Deploy \
 		--rpc-url $(RPC_LOCAL) \
 		--broadcast \
 		--sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 \
@@ -188,6 +203,7 @@ deploy-local:
 deploy-dry:
 	ETHERSCAN_API_KEY=dummy \
 	forge script script/Deploy.s.sol \
+		--tc Deploy \
 		--rpc-url $(RPC_LOCAL) \
 		-vvvv
 

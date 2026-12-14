@@ -41,20 +41,29 @@ transaction with no delay. An attacker who compromises the owner key (or a
 malicious owner) can instantly swap `ERC1155Facet` for a no-op version,
 draining or freezing all tokens.
 
-**Fix:** A `TimelockDiamondCutFacet` that enforces a configurable delay:
+**Fix:** `src/facets/core/DiamondCutFacet.sol` enforces a configurable delay
+(the tests A–C use `TimelockDiamondCutFacet`, a copy of the same logic defined in the
+test file, on a separate Diamond to show *before* and *after* side by side; test D runs
+the real `src/` facet inside the production Diamond):
 - `diamondCut()` → reverts when `timelockDuration > 0`
 - `proposeDiamondCut()` → queues a cut
 - `executeDiamondCut()` → applies the cut after the delay
 
 ### Tests
 
-All three tests **PASS** (expected).
+All four tests **PASS** (expected).
+
+> **Timelock is opt-in.** `timelockDuration` starts at `0` (direct `diamondCut` allowed).
+> Enable it at deploy time with `TIMELOCK_DURATION=604800 make deploy-local` (7 days) or later
+> with `setTimelockDuration()`. Known limitation: `setTimelockDuration()` itself is not subject
+> to the delay, so a compromised owner key can set it back to 0; this is discussed as future work.
 
 | Test | What it does | Expected | Why |
 |------|-------------|----------|-----|
 | `test_DiamondCutWithoutTimelock_ExecutesImmediately` | Owner replaces `ERC1155Facet` with a malicious facet in 1 tx on a Diamond that has **no timelock** | **PASS** (swap succeeds) | This is the **vulnerable scenario** — without a timelock, the attack works instantly. The test proves the attack vector exists, confirming why the timelock is necessary. |
 | `test_DiamondCutWithTimelock_BlocksDirectExecution` | Owner enables a 7-day timelock, then attempts a direct `diamondCut` | **PASS** (reverts) | `DirectCutBlockedByTimelock` is thrown. The timelock prevents instant facet swaps. |
 | `test_DiamondCutWithTimelock_ProposeExecuteWorks` | Owner proposes a cut, waits 7 days, then executes it | **PASS** (swap succeeds) | The legitimate upgrade flow works correctly — propose, wait, execute. Also verifies a proposal cannot be executed twice. |
+| `test_SrcDiamondCutFacet_TimelockEnforced` | Same flow on the production Diamond using the real `src/` `DiamondCutFacet` | **PASS** | Direct cut reverts with `DirectCutBlockedByTimelock`, early execution reverts with `ProposalNotReady`, execution after 7 days succeeds. |
 
 ---
 
@@ -73,9 +82,10 @@ updates the balance.
 
 | File | Purpose | Expected result |
 |------|---------|----------------|
-| `test/unit/ReentrancyAttackProof.t.sol` | Unit test proving the fix blocks reentrancy | **PASS** (attack reverts) |
-| `script/ReentrancyAttack.s.sol` | Deploy script that reproduces the **vulnerable version** (no guard) for demonstration | Attack **succeeds** — Alice loses all tokens |
-| `attack-demo.sh` | Shell script to run the vulnerable demo on a local Anvil fork | Shows the contrast: without guard → tokens drained |
+| `test/unit/ReentrancyAttackProof.t.sol` | 3 tests: the fix blocks the attack, the reentrant call fails with `ReentrancyGuardReentrantCall()`, and a **control** test with the original facet where the attack drains Alice | **PASS** |
+| `test/helpers/vulnerable/VulnerableERC1155Facet.sol` | Original `ERC1155Facet` (commit `46438ae`, no `nonReentrant`), used only by the control test and the demo | — |
+| `script/ReentrancyAttack.s.sol` | Deploys a Diamond and runs the attack. Default: fixed facet (attack **blocked**). `VULNERABLE=true`: original facet (attack **succeeds**) | Prints the actual outcome |
+| `attack-demo.sh` | Runs the script above on a local Anvil | `VULNERABLE=true bash attack-demo.sh` shows the drain |
 
 ### Unit Test — `test_Prove_ReentrancyGuard_BlocksAttack`
 
@@ -87,26 +97,25 @@ Steps:
 3. Alice calls `safeTransferFrom(alice, drainer, tokenId, 200, "")`
 4. The outer transfer starts, calls `onERC1155Received` on the receiver
 5. Inside the callback, `DrainingReceiver` calls `safeTransferFrom(alice, attacker, tokenId, remaining)` again
-6. **ReentrancyGuard** detects the reentrancy and **reverts**
-7. The outer transfer also reverts — Alice keeps all 1000 tokens
+6. **ReentrancyGuard** detects the reentrancy and reverts with `ReentrancyGuardReentrantCall()`
+7. `ERC1155Facet` wraps the callback failure as `ERC1155Facet__InvalidReceiver(drainer)` (asserted
+   with `vm.expectRevert`) — Alice keeps all 1000 tokens
 
-**Without the fix**, step 6 would succeed and the attacker would drain
-Alice's entire balance in the same transaction.
+`test_Prove_ReentrantCall_RevertsWithReentrancyGuardError` uses a receiver that catches the reentrant
+call and asserts its revert data is exactly `ReentrancyGuardReentrantCall()`.
+
+**Without the fix** (`test_Control_WithoutGuard_AttackDrainsVictim`, original facet swapped in via
+`diamondCut`), step 6 succeeds: Alice ends with 0 and the attacker with 800 (N − M).
 
 ### Vulnerable Demo — `ReentrancyAttack.s.sol`
 
-This script deploys a Diamond and intentionally calls `safeTransferFrom`
-**without** ReentrancyGuard protection. Alice intends to send 200 tokens to
-the drainer, but the malicious `onERC1155Received` callback drains the
-remaining 800 to the attacker.
-
-Run it:
+This script deploys a Diamond and runs the attack. Alice intends to send 200 tokens to
+the drainer; the malicious `onERC1155Received` callback tries to move the remaining 800 to the attacker.
 
 ```bash
-bash attack-demo.sh
+bash attack-demo.sh                  # fixed facet: "ATAQUE BLOQUEADO"
+VULNERABLE=true bash attack-demo.sh  # original facet: "ATAQUE DE REENTRANCIA FUNCIONOU"
 ```
-
-Expected output shows Alice losing everything and the attacker profiting.
 
 ---
 
@@ -136,11 +145,17 @@ additional facet deployment is needed.
 | `test/unit/RBAC_TokenScoped_Vulnerability.t.sol` | Tests the **current production code** (with the fix active) |
 | `test/unit/VulnerabilityFixed.t.sol` | Dedicated tests proving the **corrected behavior** works |
 
-### `RBAC_TokenScoped_Vulnerability.t.sol` — Tests A, B, C
+### `RBAC_TokenScoped_Vulnerability.t.sol` — Tests 0, A, B, C
 
-All three tests **PASS** (expected).
+All four tests **PASS** (expected).
 
-#### Test A — `test_GlobalRoles_OverPermissive`
+#### Test 0 — `test_Control_GlobalRole_MintsAnyToken_WithoutFix` (control, vulnerable code)
+
+The original `SupplyFacet` (commit `46438ae`, `test/helpers/vulnerable/VulnerableSupplyFacet.sol`) is
+swapped in via `diamondCut`. Alice gets a global `ISSUER_ROLE` meant for asset A and mints **both**
+A and B — the vulnerability described in the paper.
+
+#### Test A — `test_GlobalRole_NoLongerSufficient_AfterFix`
 
 **Expected: PASS**
 

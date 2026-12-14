@@ -17,7 +17,7 @@ FROM="0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
 
 echo ""
 echo "=== 1. Deploy do Diamond ==="
-DEPLOY_OUT=$(forge script script/Deploy.s.sol --rpc-url $RPC --private-key $PK --broadcast --silent 2>/dev/null)
+DEPLOY_OUT=$(forge script script/Deploy.s.sol --tc Deploy --rpc-url $RPC --private-key $PK --broadcast --silent 2>/dev/null)
 DIAMOND=$(echo "$DEPLOY_OUT" | grep "Diamond\s*:" | awk '{print $NF}')
 echo "Diamond: $DIAMOND"
 
@@ -67,11 +67,13 @@ ENDSCRIPT
 
 echo ""
 echo "=== 3. Executar ataque completo com script ==="
+# Por padrao usa o ERC1155Facet CORRIGIDO (o ataque deve ser BLOQUEADO).
+# Para ver o ataque funcionar no codigo original: VULNERABLE=true ./attack-demo.sh
 forge script script/ReentrancyAttack.s.sol \
   --rpc-url $RPC \
   --private-key $PK \
   --broadcast -v \
-  --tc ReentrancyAttack 2>&1 | grep -E "(SALDOS|>>>|!!!|Alice|Atacante|Drainer)"
+  --tc ReentrancyAttack 2>&1 | grep -E "(SALDOS|>>>|!!!|Alice|Atacante|Drainer|Facet|BLOQUEADO)"
 
 echo ""
 echo "=== Demonstracao concluida! ==="

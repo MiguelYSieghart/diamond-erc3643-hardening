@@ -21,6 +21,7 @@ lcov.info
 coverage/
 reports/
 crytic-export/
+gas-claims-report.txt*
 
 # ──────────────────────────────────────────────
 # Node / pnpm
